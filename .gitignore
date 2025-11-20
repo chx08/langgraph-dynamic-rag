@@ -1,0 +1,31 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Python 编译缓存
+__pycache__/
+*.py[cod]
+
+# 虚拟环境
+.venv/
+venv/
+env/
+
+# 本地向量数据库 (由代码生成，不要上传)
+chroma_db/
+
+# 编辑器/IDE 配置
+.vscode/
+.idea/
+.claude/
+*.DS_Store
+
+# 日志文件 (如果有)
+*.log
