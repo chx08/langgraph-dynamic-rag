@@ -104,7 +104,6 @@ class RAGWorkflow:
         )
         
         # 向量数据库配置
-        self.vector_store = None            # 向量存储（初始化后设置）
         self.vector_store_path = "./chroma_db"  # 数据库保存路径
 
         # 这参数好像没意义
@@ -173,7 +172,6 @@ class RAGWorkflow:
         )
         
         # 无条件边 - 直接连接到END
-        workflow.add_edge("create_vector_store", END)      # 创建向量库后结束
         workflow.add_edge("handle_ingestion_error", END)   # 错误处理后也结束
         
         # 编译工作流图，返回可执行的工作流
@@ -370,13 +368,17 @@ class RAGWorkflow:
 
             logger.info(f"正在将数据写入知识库类别: [{target_category}]")
 
-            # 使用Chroma创建向量数据库
-            self.vector_store = Chroma.from_documents(
-                documents=state["chunks"],          # 文档块
-                embedding=self.embeddings,          # 嵌入模型
-                persist_directory=self.vector_store_path,  # 持久化路径
-                collection_name=target_category            # 集合名称
+            # 1. 先建立连接 (只是连接，不直接覆盖)
+            # 使用局部变量 current_vector_store，用完即焚，不污染 self
+            current_vector_store = Chroma(
+                persist_directory=self.vector_store_path,
+                embedding_function=self.embeddings,
+                collection_name=target_category 
             )
+            
+            # 2. 再执行追加操作
+            # 这样无论库里之前有没有数据，都是安全的追加
+            current_vector_store.add_documents(documents=state["chunks"])
             
             logger.info(f"向量数据库创建成功，包含 {len(state['chunks'])} 个文档块")
             return {**state, "vector_store_ready": True, "error": None}
@@ -436,17 +438,6 @@ class RAGWorkflow:
     def _retrieve_documents(self, state: RAGState) -> RAGState:
         """文档检索节点 - 从向量数据库中找到与问题相关的文档"""
         try:
-            # 检查向量数据库是否存在
-            # if not self.vector_store:
-            #     # 尝试从磁盘加载已有的向量数据库
-            #     if Path(self.vector_store_path).exists():
-            #         self.vector_store = Chroma(
-            #             persist_directory=self.vector_store_path,
-            #             embedding_function=self.embeddings
-            #         )
-            #     else:
-            #         return {**state, "error": "向量数据库不可用，请先摄取文档。"}
-
             target_category = state.get("category")
             if not target_category:
                 return {**state, "error": "检索阶段丢失了类别信息，请先确认类别"}
@@ -687,7 +678,7 @@ def main():
                             continue # 创建失败就不要继续录入文件了
                     else:
                         print("❌ 取消新增类别")
-                        return
+                        continue
 
                 file_paths_input = input("请输入文件路径 (用逗号分隔): ").strip()
                 
@@ -713,7 +704,7 @@ def main():
                 
                 # 3. 调用
                 # 如果用户没输问题，user_q 就是空字符串，工作流会自动跳过回答步骤
-                result = rag_system.ingest_documents(file_paths, query=user_q, category=rag_system.will_add_category)
+                result = rag_system.ingest_documents(file_paths, query=user_q, category=category_input)
                 
                 if result["success"]:
                     print("✅ 文档入库成功!")
